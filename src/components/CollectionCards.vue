@@ -48,6 +48,17 @@ function closeForm() {
   editing.value = null
 }
 
+// Sub-entries only (main cards would orphan their children). .select() makes an
+// RLS-blocked delete show up as zero rows instead of failing silently.
+async function deleteChild(parent, child) {
+  if (!confirm(`Delete "${child.name}" from under ${parent.name}? This can't be undone.`)) return
+  editError.value = ''
+  const { data, error: err } = await supabase.from('pages').delete().eq('slug', child.slug).select('slug')
+  if (err) editError.value = `Couldn't delete ${child.name}: ${err.message}`
+  else if (!data?.length) editError.value = `Couldn't delete ${child.name}: not permitted.`
+  else await reload()
+}
+
 async function onSaved(row) {
   closeForm()
   await reload()
@@ -85,10 +96,17 @@ async function onSaved(row) {
               <span>{{ card.name }}</span><span class="arrow">→</span>
             </router-link>
           </li>
-          <li v-for="child in card.children" :key="child.slug">
+          <li v-for="child in card.children" :key="child.slug" class="sub-row">
             <router-link :to="child.route" class="sub-item">
               <span>{{ child.name }}</span><span class="arrow">→</span>
             </router-link>
+            <button
+                v-if="isAdmin"
+                class="sub-delete"
+                :title="`Delete ${child.name}`"
+                :aria-label="`Delete ${child.name}`"
+                @click="deleteChild(card, child)"
+            >✕</button>
           </li>
           <li v-if="isAdmin">
             <button class="sub-item add" @click="startAdd(card.slug)">+ Add under {{ card.name }}</button>
@@ -229,6 +247,32 @@ button.card {
 .sub-item:hover {
   background: #222;
   color: #90caf9;
+}
+
+.sub-row {
+  display: flex;
+  align-items: stretch;
+}
+
+.sub-row .sub-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.sub-delete {
+  flex: none;
+  width: 2.5rem;
+  background: none;
+  border: 0;
+  color: #666;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.sub-delete:hover {
+  background: #2a1a1a;
+  color: #ef9a9a;
 }
 
 .sub-item.main {
